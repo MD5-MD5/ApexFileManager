@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+
 package com.myapps.apexfiles.ui.browser
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +35,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.InfoOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
@@ -352,7 +355,7 @@ fun FileBrowserScreen(
                 )
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text("Details") },
-                    leadingIcon = { Icon(Icons.Filled.InfoOutline, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
                     onClick = {
                         showOverflow = false
                         dialogTarget = selectedItems.first()

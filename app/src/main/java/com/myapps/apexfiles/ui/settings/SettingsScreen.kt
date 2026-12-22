@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,7 +96,7 @@ fun SettingsScreen(
                     ) {
                         if (settings.accentIndex == index && !settings.useDynamicColor) {
                             androidx.compose.material3.Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Filled.Check,
+                                imageVector = Icons.Filled.Check,
                                 contentDescription = name,
                                 tint = androidx.compose.ui.graphics.Color.White,
                                 modifier = Modifier.padding(8.dp)

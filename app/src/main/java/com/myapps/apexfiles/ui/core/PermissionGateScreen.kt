@@ -1,12 +1,13 @@
 package com.myapps.apexfiles.ui.core
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForPermissionResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,9 +31,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PermissionGateScreen(onAccessReady: () -> Unit) {
     val context = LocalContext.current
-    val permissionLauncher = rememberLauncherForPermissionResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) onAccessReady() }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -59,20 +57,28 @@ fun PermissionGateScreen(onAccessReady: () -> Unit) {
         )
         Spacer(Modifier.height(24.dp))
         Button(
-            onClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                    )
-                } else {
-                    permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                }
-            }
+            onClick = { requestAccess(context) }
         ) {
             Text("Grant access")
+        }
+    }
+}
+
+private fun requestAccess(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
+    } else {
+        (context as? Activity)?.let { activity ->
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                1001
+            )
         }
     }
 }
