@@ -56,6 +56,24 @@ object AppManagerEngine {
         context.startActivity(intent)
     }
 
+    fun getAppIcon(context: Context, packageName: String): android.graphics.drawable.Drawable? = runCatching {
+        context.packageManager.getApplicationIcon(packageName)
+    }.getOrNull()
+
+    fun openAppInfo(context: Context, packageName: String) {
+        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun shareApk(context: Context, app: InstalledAppInfo) {
+        runCatching {
+            val out = backupApk(app)
+            FileOpsEngine.shareFile(context, out)
+        }
+    }
+
     fun inspectApk(context: Context, apkFile: File): ApkInspection? {
         val pm = context.packageManager
         val info = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_PERMISSIONS) ?: return null

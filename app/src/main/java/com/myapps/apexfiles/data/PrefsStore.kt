@@ -11,15 +11,17 @@ class PrefsStore(context: Context) {
 
     fun loadSettings(): AppSettings {
         return AppSettings(
-            themeMode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", "DARK")!!) }.getOrDefault(ThemeMode.DARK),
-            useDynamicColor = prefs.getBoolean("dynamic_color", true),
+            themeMode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", "LIGHT")!!) }.getOrDefault(ThemeMode.LIGHT),
+            useDynamicColor = prefs.getBoolean("dynamic_color", false),
             accentIndex = prefs.getInt("accent_index", 0),
             showHidden = prefs.getBoolean("show_hidden", false),
             appLockEnabled = prefs.getBoolean("app_lock", false),
             pinHash = prefs.getString("pin_hash", "") ?: "",
             strictOfflineMode = prefs.getBoolean("strict_offline", false),
             rootModeEnabled = prefs.getBoolean("root_mode", false),
-            defaultViewMode = runCatching { ViewMode.valueOf(prefs.getString("view_mode", "LIST")!!) }.getOrDefault(ViewMode.LIST)
+            defaultViewMode = runCatching { ViewMode.valueOf(prefs.getString("view_mode", "LIST")!!) }.getOrDefault(ViewMode.LIST),
+            foldersFirst = prefs.getBoolean("folders_first", true),
+            showThumbnails = prefs.getBoolean("show_thumbnails", true)
         )
     }
 
@@ -34,6 +36,8 @@ class PrefsStore(context: Context) {
             .putBoolean("strict_offline", s.strictOfflineMode)
             .putBoolean("root_mode", s.rootModeEnabled)
             .putString("view_mode", s.defaultViewMode.name)
+            .putBoolean("folders_first", s.foldersFirst)
+            .putBoolean("show_thumbnails", s.showThumbnails)
             .apply()
     }
 
@@ -56,6 +60,25 @@ class PrefsStore(context: Context) {
         val arr = JSONArray()
         list.distinct().forEach { arr.put(it) }
         prefs.edit().putString("bookmarks", arr.toString()).apply()
+    }
+
+    fun removeBookmark(path: String) {
+        saveBookmarks(getBookmarks().filter { it != path })
+    }
+
+    fun getRecentFiles(): List<String> {
+        val raw = prefs.getString("recent_opened_files", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.getString(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun addRecentFile(path: String) {
+        val updated = (listOf(path) + getRecentFiles().filter { it != path }).take(20)
+        val arr = JSONArray()
+        updated.forEach { arr.put(it) }
+        prefs.edit().putString("recent_opened_files", arr.toString()).apply()
     }
 
     fun getTags(): List<TagDefinition> {

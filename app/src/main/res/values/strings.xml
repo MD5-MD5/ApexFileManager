@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Apex File Manager</string>
+    <string name="app_name">Apex ES Pro</string>
     <string name="widget_storage_desc">Live device storage usage</string>
     <string name="widget_pinned_desc">Quick access to pinned folders</string>
 </resources>

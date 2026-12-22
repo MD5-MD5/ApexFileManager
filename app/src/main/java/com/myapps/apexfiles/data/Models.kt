@@ -115,13 +115,15 @@ data class FolderSizeEntry(
 )
 
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.DARK,
-    val useDynamicColor: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val useDynamicColor: Boolean = false,
     val accentIndex: Int = 0,
     val showHidden: Boolean = false,
     val appLockEnabled: Boolean = false,
     val pinHash: String = "",
     val strictOfflineMode: Boolean = false,
     val rootModeEnabled: Boolean = false,
-    val defaultViewMode: ViewMode = ViewMode.LIST
+    val defaultViewMode: ViewMode = ViewMode.LIST,
+    val foldersFirst: Boolean = true,
+    val showThumbnails: Boolean = true
 )

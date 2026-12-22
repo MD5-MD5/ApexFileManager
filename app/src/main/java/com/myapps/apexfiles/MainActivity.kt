@@ -8,22 +8,31 @@ import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.myapps.apexfiles.data.PrefsStore
+import com.myapps.apexfiles.data.ThemeMode
 import com.myapps.apexfiles.ui.screens.*
 import com.myapps.apexfiles.ui.theme.ApexTheme
+import com.myapps.apexfiles.ui.theme.EsColors
 import com.myapps.apexfiles.ui.viewers.BuiltInViewerScreen
 import com.myapps.apexfiles.ui.viewers.ViewerType
 import java.io.File
@@ -53,6 +62,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val prefs = PrefsStore(this)
         val startPath = intent?.getStringExtra("open_path")
@@ -63,9 +73,10 @@ class MainActivity : FragmentActivity() {
             var activeRoute by remember { mutableStateOf("explorer") }
             var viewerTarget by remember { mutableStateOf<Pair<File, ViewerType>?>(null) }
             var explorerJumpPath by remember { mutableStateOf(startPath) }
+            val isDark = settings.themeMode != ThemeMode.LIGHT
 
             ApexTheme(settings = settings) {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
                         !hasAllFiles -> PermissionGateScreen {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -82,21 +93,24 @@ class MainActivity : FragmentActivity() {
                         viewerTarget != null -> BuiltInViewerScreen(
                             file = viewerTarget!!.first,
                             type = viewerTarget!!.second,
+                            darkTheme = isDark,
                             onClose = { viewerTarget = null }
                         )
                         else -> when (activeRoute) {
                             "analyzer" -> StorageAnalyzerScreen(
+                                darkTheme = isDark,
                                 onBack = { activeRoute = "explorer" },
                                 onOpenDir = { p -> explorerJumpPath = p; activeRoute = "explorer" }
                             )
-                            "vault" -> VaultScreen(onBack = { activeRoute = "explorer" })
-                            "apps" -> AppManagerScreen(onBack = { activeRoute = "explorer" })
-                            "network" -> NetworkScreen(prefs, settings, onBack = { activeRoute = "explorer" })
-                            "trash" -> TrashScreen(onBack = { activeRoute = "explorer" })
-                            "sync" -> FolderSyncScreen(onBack = { activeRoute = "explorer" })
+                            "vault" -> VaultScreen(darkTheme = isDark, onBack = { activeRoute = "explorer" })
+                            "apps" -> AppManagerScreen(darkTheme = isDark, onBack = { activeRoute = "explorer" })
+                            "network" -> NetworkScreen(prefs, settings, darkTheme = isDark, onBack = { activeRoute = "explorer" })
+                            "trash" -> TrashScreen(darkTheme = isDark, onBack = { activeRoute = "explorer" })
+                            "sync" -> FolderSyncScreen(darkTheme = isDark, onBack = { activeRoute = "explorer" })
                             "system" -> SystemToolsScreen(
                                 usbUri = usbTreeUri,
                                 onPickUsb = { usbPicker.launch(null) },
+                                darkTheme = isDark,
                                 onBack = { activeRoute = "explorer" }
                             )
                             "settings" -> SettingsScreen(
@@ -110,7 +124,8 @@ class MainActivity : FragmentActivity() {
                                 settings = settings,
                                 initialPath = explorerJumpPath,
                                 onOpenViewer = { f, t -> viewerTarget = f to t },
-                                onNavigateTool = { route -> activeRoute = route }
+                                onNavigateTool = { route -> activeRoute = route },
+                                onUpdateSettings = { s -> settings = s; prefs.saveSettings(s) }
                             )
                         }
                     }
@@ -130,7 +145,7 @@ class MainActivity : FragmentActivity() {
             }
         })
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Apex File Manager")
+            .setTitle("Unlock Apex ES Pro")
             .setSubtitle("Authenticate with fingerprint or device credential")
             .setNegativeButtonText("Use PIN")
             .build()
@@ -141,17 +156,77 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun PermissionGateScreen(onGrant: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(listOf(EsColors.ClassicBlueDark, EsColors.ClassicBlue, MaterialTheme.colorScheme.background))
+            )
+            .safeDrawingPadding()
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Icons.Default.Folder, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(16.dp))
-        Text("All Files Access Required", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(8.dp))
-        Text("Apex File Manager needs Android's All Files Access permission to manage your local storage, archives, and recycle bin.")
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onGrant) { Text("Grant All Files Access") }
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 6.dp
+        ) {
+            Column(
+                Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Brush.linearGradient(listOf(EsColors.ClassicBlue, EsColors.ClassicBlueLight))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.FolderSpecial, null, modifier = Modifier.size(40.dp), tint = Color.White)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Apex ES", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    ProBadge("PRO")
+                }
+                Text(
+                    "All Files Access Required",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "Grant storage access to unlock dual-pane browsing, Space Analyzer, AES-256 Vault, Recycle Bin, Wi-Fi PC transfer, and archive extraction.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PermissionFeatureRow("Dual-pane & multi-tab file explorer")
+                    PermissionFeatureRow("Space analyzer, duplicates & junk cleaner")
+                    PermissionFeatureRow("Wi-Fi PC server, SMB, FTP, SFTP & WebDAV")
+                    PermissionFeatureRow("ZIP/7Z/TAR.GZ, AES-256 Vault & App Manager")
+                }
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = onGrant,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Filled.Security, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Grant All Files Access", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionFeatureRow(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Filled.CheckCircle, null, tint = EsColors.AudioColor, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -168,17 +243,31 @@ private fun AppLockGateScreen(
     LaunchedEffect(Unit) { onBiometric() }
 
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Icons.Default.Fingerprint, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
-        Text("Apex File Manager Locked", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(value = pin, onValueChange = { pin = it; err = false }, label = { Text("Enter PIN") }, singleLine = true)
-        if (err) Text("Incorrect PIN", color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.size(74.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Fingerprint, null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Apex ES Locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            ProBadge("PRO")
+        }
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            value = pin,
+            onValueChange = { pin = it; err = false },
+            label = { Text("Enter PIN") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 320.dp)
+        )
+        if (err) Text("Incorrect PIN", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = {
                 if (pinHash.isEmpty() || hashFn(pin) == pinHash) onUnlocked() else err = true

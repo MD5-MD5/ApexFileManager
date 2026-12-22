@@ -15,7 +15,8 @@ data class StorageOverview(
     val oldFiles: List<FileItem>,
     val emptyFolders: List<File>,
     val junkFiles: List<FileItem>,
-    val whatsappMedia: List<FileItem>
+    val whatsappMedia: List<FileItem>,
+    val categoryBytes: Map<String, Long> = emptyMap()
 )
 
 object StorageAnalyzerEngine {
@@ -43,6 +44,22 @@ object StorageAnalyzerEngine {
         val old = mutableListOf<FileItem>()
         val emptyDirs = mutableListOf<File>()
         val junk = mutableListOf<FileItem>()
+        val categoryMap = mutableMapOf(
+            "Images" to 0L,
+            "Videos" to 0L,
+            "Audio" to 0L,
+            "Documents" to 0L,
+            "APKs" to 0L,
+            "Archives" to 0L,
+            "Other" to 0L
+        )
+        val imgExts = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+        val vidExts = setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")
+        val audExts = setOf("mp3", "wav", "flac", "aac", "ogg", "m4a")
+        val docExts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "epub")
+        val apkExts = setOf("apk", "apks", "apkm", "xapk")
+        val arcExts = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "iso")
+
         val ninetyDaysAgo = System.currentTimeMillis() - 90L * 86_400_000L
         val junkExts = setOf("tmp", "temp", "log", "bak", "cache")
 
@@ -62,9 +79,21 @@ object StorageAnalyzerEngine {
                 if (c.isDirectory) {
                     queue.add(c)
                 } else {
-                    if (c.length() >= 30L * 1024 * 1024) large.add(FileItem(c))
-                    if (c.lastModified() < ninetyDaysAgo && c.length() > 1024 * 1024) old.add(FileItem(c))
-                    if (c.extension.lowercase() in junkExts) junk.add(FileItem(c))
+                    val len = c.length()
+                    val ext = c.extension.lowercase()
+                    val bucket = when (ext) {
+                        in imgExts -> "Images"
+                        in vidExts -> "Videos"
+                        in audExts -> "Audio"
+                        in docExts -> "Documents"
+                        in apkExts -> "APKs"
+                        in arcExts -> "Archives"
+                        else -> "Other"
+                    }
+                    categoryMap[bucket] = (categoryMap[bucket] ?: 0L) + len
+                    if (len >= 30L * 1024 * 1024) large.add(FileItem(c))
+                    if (c.lastModified() < ninetyDaysAgo && len > 1024 * 1024) old.add(FileItem(c))
+                    if (ext in junkExts) junk.add(FileItem(c))
                 }
             }
         }
@@ -90,7 +119,8 @@ object StorageAnalyzerEngine {
             oldFiles = old.sortedBy { it.lastModified }.take(100),
             emptyFolders = emptyDirs.take(150),
             junkFiles = junk.take(150),
-            whatsappMedia = waMedia.sortedByDescending { it.size }.take(100)
+            whatsappMedia = waMedia.sortedByDescending { it.size }.take(100),
+            categoryBytes = categoryMap
         )
     }
 

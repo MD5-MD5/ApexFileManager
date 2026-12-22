@@ -9,15 +9,18 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,9 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -36,6 +42,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.myapps.apexfiles.engine.FileOpsEngine
+import com.myapps.apexfiles.ui.theme.JetBrainsMono
 import java.io.File
 import java.io.FileOutputStream
 
@@ -43,18 +50,42 @@ enum class ViewerType { TEXT, IMAGE, MEDIA, PDF, HEX, SQLITE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BuiltInViewerScreen(file: File, type: ViewerType, onClose: () -> Unit) {
+fun BuiltInViewerScreen(file: File, type: ViewerType, darkTheme: Boolean = false, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val context = LocalContext.current
+    val bg = if (darkTheme) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary
+    val fg = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color.White
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(file.name, maxLines = 1) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = bg,
+                    titleContentColor = fg,
+                    navigationIconContentColor = fg,
+                    actionIconContentColor = fg
+                ),
+                title = {
+                    Column {
+                        Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(FileOpsEngine.formatSize(file.length()), fontSize = 11.sp, color = fg.copy(alpha = 0.8f))
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Back") }
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                },
+                actions = {
+                    IconButton(onClick = { FileOpsEngine.openWithExternalApp(context, file) }) {
+                        Icon(Icons.Filled.OpenInNew, "Open with external app")
+                    }
+                    IconButton(onClick = { FileOpsEngine.shareFile(context, file) }) {
+                        Icon(Icons.Filled.Share, "Share")
+                    }
                 }
             )
         }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
+        Box(Modifier.fillMaxSize().padding(pad).navigationBarsPadding()) {
             when (type) {
                 ViewerType.TEXT -> TextCodeEditorView(file)
                 ViewerType.IMAGE -> ImageEditorView(file)
@@ -78,7 +109,8 @@ private fun TextCodeEditorView(file: File) {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Find in file") },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                placeholder = { Text("Find in file...") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -87,20 +119,24 @@ private fun TextCodeEditorView(file: File) {
                     .onSuccess { Toast.makeText(context, "Saved ${file.name}", Toast.LENGTH_SHORT).show() }
                     .onFailure { Toast.makeText(context, "Save failed: ${it.message}", Toast.LENGTH_SHORT).show() }
             }) {
-                Icon(Icons.Default.Save, null)
+                Icon(Icons.Filled.Save, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Save")
             }
         }
-        if (search.isNotBlank()) {
-            val hits = content.lines().count { it.contains(search, ignoreCase = true) }
-            Text("Matching lines: $hits", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 4.dp))
+        val lines = remember(content) { content.lines().size }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("$lines lines • ${content.length} chars", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (search.isNotBlank()) {
+                val hits = content.lines().count { it.contains(search, ignoreCase = true) }
+                Text("Matches: $hits", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
         }
         OutlinedTextField(
             value = content,
             onValueChange = { content = it },
-            modifier = Modifier.fillMaxSize().padding(top = 8.dp),
-            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            modifier = Modifier.fillMaxSize(),
+            textStyle = LocalTextStyle.current.copy(fontFamily = JetBrainsMono, fontSize = 12.sp, lineHeight = 18.sp)
         )
     }
 }
@@ -109,45 +145,78 @@ private fun TextCodeEditorView(file: File) {
 private fun ImageEditorView(file: File) {
     val context = LocalContext.current
     var bitmap by remember(file) { mutableStateOf(BitmapFactory.decodeFile(file.absolutePath)) }
-    var status by remember { mutableStateOf("${bitmap?.width ?: 0} x ${bitmap?.height ?: 0}") }
+    var status by remember { mutableStateOf("${bitmap?.width ?: 0} × ${bitmap?.height ?: 0} px") }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        if (scale > 1f) {
+                            offsetX += pan.x
+                            offsetY += pan.y
+                        } else {
+                            offsetX = 0f; offsetY = 0f
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap!!.asImageBitmap(),
                     contentDescription = file.name,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
                     contentScale = ContentScale.Fit
                 )
             } else {
                 Text("Cannot decode image", color = Color.White)
             }
         }
-        Text(status, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(status, style = MaterialTheme.typography.labelMedium)
+            if (scale > 1.05f) {
+                TextButton(onClick = { scale = 1f; offsetX = 0f; offsetY = 0f }) { Text("Reset Zoom") }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilledTonalButton(onClick = {
                 bitmap?.let { b ->
                     val m = Matrix().apply { postRotate(90f) }
                     bitmap = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
-                    status = "Rotated (${bitmap!!.width} x ${bitmap!!.height})"
+                    status = "Rotated (${bitmap!!.width} × ${bitmap!!.height} px)"
                 }
             }) {
-                Icon(Icons.Default.RotateRight, null); Spacer(Modifier.width(4.dp)); Text("Rotate 90°")
+                Icon(Icons.AutoMirrored.Filled.RotateRight, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Rotate 90°")
             }
             FilledTonalButton(onClick = {
                 bitmap?.let { b ->
                     bitmap = Bitmap.createScaledBitmap(b, (b.width / 2).coerceAtLeast(1), (b.height / 2).coerceAtLeast(1), true)
-                    status = "Resized 50% (${bitmap!!.width} x ${bitmap!!.height})"
+                    status = "Resized 50% (${bitmap!!.width} × ${bitmap!!.height} px)"
                 }
             }) { Text("Resize 50%") }
             FilledTonalButton(onClick = {
                 val ok = FileOpsEngine.stripExifGps(file)
-                Toast.makeText(context, if (ok) "GPS EXIF stripped" else "No EXIF stripped", Toast.LENGTH_SHORT).show()
-            }) { Text("Strip GPS EXIF") }
+                Toast.makeText(context, if (ok) "GPS EXIF stripped" else "No GPS EXIF found", Toast.LENGTH_SHORT).show()
+            }) { Text("Strip GPS") }
             Button(onClick = {
                 bitmap?.let { b ->
                     val out = FileOpsEngine.uniqueTarget(file.parentFile!!, "${file.nameWithoutExtension}_edited.png")
@@ -186,15 +255,12 @@ private fun MediaPlayerView(file: File) {
             listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { sp ->
                 FilterChip(
                     selected = speed == sp,
-                    onClick = {
-                        speed = sp
-                        exoPlayer.playbackParameters = PlaybackParameters(sp)
-                    },
+                    onClick = { speed = sp; exoPlayer.playbackParameters = PlaybackParameters(sp) },
                     label = { Text("${sp}x") }
                 )
             }
             FilledTonalButton(onClick = {
-                (context as? Activity)?.enterPictureInPictureMode()
+                runCatching { (context as? Activity)?.enterPictureInPictureMode() }
             }) { Text("PiP") }
         }
     }
@@ -226,18 +292,18 @@ private fun PdfViewer(file: File) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color.DarkGray), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF1E293B)), contentAlignment = Alignment.Center) {
             rendered?.let {
                 Image(it.asImageBitmap(), "PDF Page", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            } ?: Text("Loading PDF...", color = Color.White)
+            } ?: CircularProgressIndicator(color = Color.White)
         }
         Row(
-            Modifier.fillMaxWidth().padding(8.dp),
+            Modifier.fillMaxWidth().padding(10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(enabled = pageIdx > 0, onClick = { pageIdx-- }) { Text("Previous") }
-            Text("Page ${if (pageCount == 0) 0 else pageIdx + 1} / $pageCount")
+            Text("Page ${if (pageCount == 0) 0 else pageIdx + 1} / $pageCount", fontWeight = FontWeight.SemiBold)
             Button(enabled = pageIdx < pageCount - 1, onClick = { pageIdx++ }) { Text("Next") }
         }
     }
@@ -247,7 +313,9 @@ private fun PdfViewer(file: File) {
 private fun HexViewer(file: File) {
     val lines = remember(file) {
         runCatching {
-            val bytes = file.inputStream().use { ins -> val buf = ByteArray(16384); val n = ins.read(buf); if (n > 0) buf.copyOf(n) else ByteArray(0) }
+            val bytes = file.inputStream().use { ins ->
+                val buf = ByteArray(16384); val n = ins.read(buf); if (n > 0) buf.copyOf(n) else ByteArray(0)
+            }
             bytes.toList().chunked(16).mapIndexed { idx, chunk ->
                 val offset = "%06X".format(idx * 16)
                 val hex = chunk.joinToString(" ") { "%02X".format(it) }.padEnd(47, ' ')
@@ -256,13 +324,13 @@ private fun HexViewer(file: File) {
             }
         }.getOrElse { listOf("Error reading bytes: ${it.message}") }
     }
-    LazyColumn(Modifier.fillMaxSize().padding(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(10.dp)) {
         item {
-            Text("Showing first 16 KB (${file.length()} bytes total)", style = MaterialTheme.typography.labelMedium)
+            Text("Hex dump — first 16 KB (${file.length()} bytes total)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
         }
         items(lines) { line ->
-            Text(line, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            Text(line, fontFamily = JetBrainsMono, fontSize = 10.sp)
         }
     }
 }
@@ -291,7 +359,7 @@ private fun SqliteViewer(file: File) {
         runCatching {
             SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 val out = mutableListOf<String>()
-                db.rawQuery("SELECT * FROM `" + tbl + "` LIMIT 100", null).use { c ->
+                db.rawQuery("SELECT * FROM `$tbl` LIMIT 100", null).use { c ->
                     out.add(c.columnNames.joinToString(" | "))
                     while (c.moveToNext()) {
                         out.add((0 until c.columnCount).joinToString(" | ") { idx -> runCatching { c.getString(idx) ?: "NULL" }.getOrDefault("[BLOB]") })
@@ -311,7 +379,7 @@ private fun SqliteViewer(file: File) {
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.fillMaxSize()) {
             items(rows) { r ->
-                Text(r, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.padding(vertical = 3.dp))
+                Text(r, fontFamily = JetBrainsMono, fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
                 HorizontalDivider()
             }
         }

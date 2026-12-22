@@ -37,12 +37,13 @@ object FileOpsEngine {
         dir: File,
         showHidden: Boolean,
         sortField: SortField,
-        ascending: Boolean
+        ascending: Boolean,
+        foldersFirst: Boolean = true
     ): List<FileItem> {
         val raw = dir.listFiles() ?: return emptyList()
         val filtered = raw.filter { showHidden || !it.name.startsWith(".") }.map { FileItem(it) }
         val cmp = Comparator<FileItem> { a, b ->
-            if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
+            if (foldersFirst && a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
             val res = when (sortField) {
                 SortField.NAME -> a.name.lowercase().compareTo(b.name.lowercase())
                 SortField.DATE -> a.lastModified.compareTo(b.lastModified)
@@ -408,10 +409,45 @@ object FileOpsEngine {
         return moved
     }
 
+    fun renameFile(file: File, newName: String): File? {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty() || trimmed.contains('/')) return null
+        val parent = file.parentFile ?: return null
+        val target = File(parent, trimmed)
+        if (target.exists()) return null
+        return if (file.renameTo(target)) target else null
+    }
+
+    fun mimeTypeFor(file: File): String {
+        val ext = file.extension.lowercase()
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: when (ext) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "mp4", "mkv" -> "video/*"
+            "mp3", "m4a", "flac", "wav", "ogg" -> "audio/*"
+            "pdf" -> "application/pdf"
+            "txt", "md", "log", "csv", "json", "xml", "kt", "java" -> "text/plain"
+            "zip" -> "application/zip"
+            "apk" -> "application/vnd.android.package-archive"
+            else -> "*/*"
+        }
+    }
+
+    fun openWithExternalApp(context: Context, file: File): Boolean = runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeTypeFor(file))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Open ${file.name} with"))
+        true
+    }.getOrDefault(false)
+
     fun shareFile(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "*/*"
+            type = mimeTypeFor(file)
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
