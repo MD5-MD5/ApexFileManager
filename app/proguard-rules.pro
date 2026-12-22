@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-dontwarn org.bouncycastle.**
+-dontwarn com.hierynomus.**
+-dontwarn org.apache.commons.**
