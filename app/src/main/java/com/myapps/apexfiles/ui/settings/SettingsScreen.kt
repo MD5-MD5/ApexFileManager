@@ -131,6 +131,18 @@ fun SettingsScreen(
                 )
             }
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            SectionTitle("Privacy")
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Strict offline mode (blocks network features)", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = settings.strictOfflineMode,
+                    onCheckedChange = { onSettingsChange(settings.copy(strictOfflineMode = it)) }
+                )
+            }
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
             SectionTitle("About")
             Text(
                 text = "Apex File Manager — private, ad-free, works offline. Your files never leave your device.",

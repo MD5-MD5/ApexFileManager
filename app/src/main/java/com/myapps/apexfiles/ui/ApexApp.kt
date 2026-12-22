@@ -28,6 +28,8 @@ import com.myapps.apexfiles.ui.components.defaultDrawerItems
 import com.myapps.apexfiles.ui.core.FileIntents
 import com.myapps.apexfiles.ui.core.FileVisuals
 import com.myapps.apexfiles.ui.home.HomeScreen
+import com.myapps.apexfiles.ui.network.NetworkScreen
+import com.myapps.apexfiles.ui.network.WifiServerScreen
 import com.myapps.apexfiles.ui.settings.SettingsScreen
 import com.myapps.apexfiles.ui.trash.TrashScreen
 import com.myapps.apexfiles.ui.viewer.ImageViewerScreen
@@ -130,6 +132,12 @@ fun ApexApp(
             }
             composable("vault") {
                 VaultScreen(onBack = { nav.popBackStack() })
+            }
+            composable("network") {
+                NetworkScreen(onBack = { nav.popBackStack() })
+            }
+            composable("wifiserver") {
+                WifiServerScreen(onBack = { nav.popBackStack() })
             }
             composable("archive/{path}") { entry ->
                 ArchiveBrowserScreen(
