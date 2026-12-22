@@ -21,13 +21,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 data class Clipboard(val files: List<File>, val isMove: Boolean)
 
-data class BrowserUiState(
-    val path: String = Environment.getExternalStorageDirectory().absolutePath,
+data class PaneState(
+    val id: String = UUID.randomUUID().toString(),
+    val path: String,
     val items: List<FileItem> = emptyList(),
-    val loading: Boolean = true,
+    val loading: Boolean = true
+)
+
+data class BrowserTab(val id: String = UUID.randomUUID().toString(), val panes: List<PaneState>)
+
+data class BrowserUiState(
+    val tabs: List<BrowserTab> = listOf(BrowserTab(panes = listOf(PaneState(path = Environment.getExternalStorageDirectory().absolutePath)))),
+    val activeTabIndex: Int = 0,
+    val activePaneIndex: Int = 0,
+    val dualPane: Boolean = false,
     val sortField: SortField = SortField.NAME,
     val sortAscending: Boolean = true,
     val viewMode: ViewMode = ViewMode.LIST,
@@ -39,7 +50,14 @@ data class BrowserUiState(
     val searchResults: List<FileItem>? = null,
     val searching: Boolean = false,
     val message: String? = null
-)
+) {
+    val activeTab: BrowserTab? get() = tabs.getOrNull(activeTabIndex)
+    val activePane: PaneState? get() = activeTab?.panes?.getOrNull(activePaneIndex)
+    val secondPane: PaneState? get() = if (dualPane) activeTab?.panes?.getOrNull(1) else null
+    val currentPath: String get() = activePane?.path ?: ""
+    val currentItems: List<FileItem> get() = activePane?.items ?: emptyList()
+    val currentLoading: Boolean get() = activePane?.loading ?: true
+}
 
 class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -56,36 +74,114 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     val jobs: StateFlow<List<TransferJob>> = FileOpsEngine.jobs
 
-    val currentDir: File get() = File(_uiState.value.path)
+    val currentDir: File get() = File(_uiState.value.currentPath)
 
     init {
-        loadDirectory(_uiState.value.path)
+        loadPane(0, 0, rootPath)
     }
 
-    fun openPath(path: String) {
+    // ---------- Tabs ----------
+
+    fun addTab() {
+        _uiState.update { state ->
+            val tab = BrowserTab(panes = listOf(PaneState(path = rootPath)))
+            state.copy(tabs = state.tabs + tab, activeTabIndex = state.tabs.size, selection = emptySet())
+        }
+        loadPane(_uiState.value.activeTabIndex, 0, rootPath)
+    }
+
+    fun closeTab(index: Int) {
+        _uiState.update { state ->
+            if (state.tabs.size <= 1) return@update state
+            val tabs = state.tabs.toMutableList().apply { removeAt(index) }
+            val active = when {
+                index < state.activeTabIndex -> state.activeTabIndex - 1
+                index == state.activeTabIndex -> (index - 1).coerceAtLeast(0)
+                else -> state.activeTabIndex
+            }
+            state.copy(tabs = tabs, activeTabIndex = active.coerceIn(0, tabs.lastIndex), selection = emptySet())
+        }
+    }
+
+    fun setActiveTab(index: Int) {
+        _uiState.update { it.copy(activeTabIndex = index, activePaneIndex = 0, selection = emptySet()) }
+    }
+
+    // ---------- Panes ----------
+
+    fun openPath(path: String) = openPathInPane(_uiState.value.activePaneIndex, path)
+
+    fun openPathInPane(paneIndex: Int, path: String) {
         _uiState.update { it.copy(selection = emptySet(), searchActive = false, searchResults = null, searchQuery = "") }
-        loadDirectory(path)
+        loadPane(_uiState.value.activeTabIndex, paneIndex, path)
     }
 
-    fun navigateUp() {
-        val parent = currentDir.parentFile ?: return
-        openPath(parent.absolutePath)
+    fun setActivePane(index: Int) {
+        _uiState.update { it.copy(activePaneIndex = index, selection = emptySet()) }
     }
 
-    fun canNavigateUp(): Boolean = currentDir.absolutePath != rootPath
+    fun toggleDualPane() {
+        _uiState.update { state ->
+            val tab = state.activeTab ?: return@update state
+            if (state.dualPane) {
+                state.copy(dualPane = false, activePaneIndex = 0, selection = emptySet())
+            } else {
+                val panes = if (tab.panes.size > 1) tab.panes else tab.panes + PaneState(path = rootPath)
+                val tabs = state.tabs.toMutableList()
+                tabs[state.activeTabIndex] = tab.copy(panes = panes)
+                state.copy(tabs = tabs, dualPane = true)
+            }
+        }
+        val state = _uiState.value
+        if (state.dualPane && state.secondPane?.items?.isEmpty() == true && state.secondPane?.loading == true) {
+            loadPane(state.activeTabIndex, 1, state.secondPane?.path ?: rootPath)
+        }
+    }
 
-    fun refresh() = loadDirectory(_uiState.value.path)
+    fun navigateUp() = navigateUpInPane(_uiState.value.activePaneIndex)
 
-    private fun loadDirectory(path: String) {
-        _uiState.update { it.copy(loading = true, path = path) }
+    fun navigateUpInPane(paneIndex: Int) {
+        val tab = _uiState.value.activeTab ?: return
+        val pane = tab.panes.getOrNull(paneIndex) ?: return
+        pane.path.let { path -> File(path).parentFile?.let { openPathInPane(paneIndex, it.absolutePath) } }
+    }
+
+    fun canNavigateUp(): Boolean = File(_uiState.value.currentPath).absolutePath != rootPath
+
+    fun canNavigateUpInPane(paneIndex: Int): Boolean {
+        val pane = _uiState.value.activeTab?.panes?.getOrNull(paneIndex) ?: return false
+        return File(pane.path).absolutePath != rootPath
+    }
+
+    fun refresh() {
+        val state = _uiState.value
+        state.activeTab?.panes?.forEachIndexed { index, pane -> loadPane(state.activeTabIndex, index, pane.path) }
+    }
+
+    private fun loadPane(tabIndex: Int, paneIndex: Int, path: String) {
+        updatePane(tabIndex, paneIndex) { it.copy(path = path, loading = true, items = emptyList()) }
         viewModelScope.launch {
             val state = _uiState.value
             val items = withContext(Dispatchers.IO) {
                 FileOpsEngine.listDirectory(File(path), state.showHidden, state.sortField, state.sortAscending)
             }
-            _uiState.update { it.copy(items = items, loading = false) }
+            updatePane(tabIndex, paneIndex) { it.copy(items = items, loading = false) }
         }
     }
+
+    private fun updatePane(tabIndex: Int, paneIndex: Int, transform: (PaneState) -> PaneState) {
+        _uiState.update { state ->
+            val tabs = state.tabs.toMutableList()
+            val tab = tabs.getOrNull(tabIndex) ?: return@update state
+            val panes = tab.panes.toMutableList()
+            if (paneIndex !in panes.indices) return@update state
+            panes[paneIndex] = transform(panes[paneIndex])
+            tabs[tabIndex] = tab.copy(panes = panes)
+            state.copy(tabs = tabs)
+        }
+    }
+
+    // ---------- View options ----------
 
     fun setSort(field: SortField) {
         _uiState.update { it.copy(sortField = field) }
@@ -108,6 +204,8 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    // ---------- Selection ----------
+
     fun toggleSelection(path: String) {
         _uiState.update { state ->
             val selection = state.selection.toMutableSet()
@@ -117,15 +215,29 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectAll() {
-        _uiState.update { it.copy(selection = it.items.map { item -> item.path }.toSet()) }
+        _uiState.update { state ->
+            val all = state.activeTab?.panes?.flatMap { it.items } ?: emptyList()
+            state.copy(selection = all.map { it.path }.toSet())
+        }
     }
 
     fun clearSelection() {
         _uiState.update { it.copy(selection = emptySet()) }
     }
 
-    fun selectedFiles(): List<File> =
-        _uiState.value.items.filter { it.path in _uiState.value.selection }.map { it.file }
+    fun selectedFiles(): List<File> {
+        val state = _uiState.value
+        val all = state.activeTab?.panes?.flatMap { it.items } ?: emptyList()
+        return all.filter { it.path in state.selection }.map { it.file }
+    }
+
+    fun selectedItems(): List<FileItem> {
+        val state = _uiState.value
+        val all = state.activeTab?.panes?.flatMap { it.items } ?: emptyList()
+        return all.filter { it.path in state.selection }
+    }
+
+    // ---------- Clipboard & operations ----------
 
     fun copySelected() {
         val files = selectedFiles()
@@ -145,20 +257,22 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(clipboard = null) }
     }
 
-    fun paste() {
+    fun paste() = pasteInto(currentDir)
+
+    fun pasteIntoSecondPane() {
+        val second = _uiState.value.secondPane ?: return
+        pasteInto(File(second.path))
+    }
+
+    private fun pasteInto(dest: File) {
         val clipboard = _uiState.value.clipboard ?: return
-        val dest = currentDir
-        _uiState.update { it.copy(loading = true) }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 FileOpsEngine.runTransfer(clipboard.files, dest, clipboard.isMove)
             }
             if (clipboard.isMove) _uiState.update { it.copy(clipboard = null) }
-            val state = _uiState.value
-            val items = withContext(Dispatchers.IO) {
-                FileOpsEngine.listDirectory(dest, state.showHidden, state.sortField, state.sortAscending)
-            }
-            _uiState.update { it.copy(items = items, loading = false, message = "Paste complete") }
+            _uiState.update { it.copy(message = "Paste complete") }
+            refresh()
         }
     }
 
@@ -210,32 +324,6 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startSearch() {
-        _uiState.update { it.copy(searchActive = true, searchResults = emptyList()) }
-    }
-
-    fun closeSearch() {
-        _uiState.update { it.copy(searchActive = false, searchQuery = "", searchResults = null, searching = false) }
-    }
-
-    private var searchJob: kotlinx.coroutines.Job? = null
-
-    fun search(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
-        searchJob?.cancel()
-        if (query.isBlank()) {
-            _uiState.update { it.copy(searchResults = emptyList(), searching = false) }
-            return
-        }
-        _uiState.update { it.copy(searching = true) }
-        searchJob = viewModelScope.launch {
-            val results = withContext(Dispatchers.IO) {
-                FileOpsEngine.searchFiles(File(rootPath), query, maxResults = 200)
-            }
-            _uiState.update { it.copy(searchResults = results, searching = false) }
-        }
-    }
-
     fun batchRename(files: List<File>, find: String, replace: String, addNumbering: Boolean) {
         if (files.isEmpty()) return
         viewModelScope.launch {
@@ -273,6 +361,34 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             _uiState.update { it.copy(selection = emptySet(), message = "Moved ${targets.size} file(s) to vault") }
             refresh()
+        }
+    }
+
+    // ---------- Search ----------
+
+    fun startSearch() {
+        _uiState.update { it.copy(searchActive = true, searchResults = emptyList()) }
+    }
+
+    fun closeSearch() {
+        _uiState.update { it.copy(searchActive = false, searchQuery = "", searchResults = null, searching = false) }
+    }
+
+    private var searchJob: kotlinx.coroutines.Job? = null
+
+    fun search(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _uiState.update { it.copy(searchResults = emptyList(), searching = false) }
+            return
+        }
+        _uiState.update { it.copy(searching = true) }
+        searchJob = viewModelScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                FileOpsEngine.searchFiles(File(rootPath), query, maxResults = 200)
+            }
+            _uiState.update { it.copy(searchResults = results, searching = false) }
         }
     }
 

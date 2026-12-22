@@ -3,6 +3,8 @@
 package com.myapps.apexfiles.ui.browser
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -66,6 +69,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -125,7 +129,7 @@ fun FileBrowserScreen(
     var compressName by remember { mutableStateOf("archive.zip") }
 
     LaunchedEffect(path) {
-        if (!path.isNullOrEmpty() && path != state.path) vm.openPath(path)
+        if (!path.isNullOrEmpty() && path != state.currentPath) vm.openPath(path)
     }
 
     LaunchedEffect(state.message) {
@@ -136,7 +140,7 @@ fun FileBrowserScreen(
     }
 
     val selectionMode = state.selection.isNotEmpty() && !state.searchActive
-    val selectedItems = state.items.filter { it.path in state.selection }
+    val selectedItems = vm.selectedItems()
     val activeJobs = jobs.filter { !it.isDone && !it.isCancelled }
 
     Scaffold(
@@ -190,7 +194,7 @@ fun FileBrowserScreen(
                 TopAppBar(
                     title = {
                         Text(
-                            text = File(state.path).name.ifEmpty { "Storage" },
+                            text = File(state.currentPath).name.ifEmpty { "Storage" },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -252,6 +256,9 @@ fun FileBrowserScreen(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             TextButton(onClick = vm::paste) { Text("Paste here") }
+                            if (state.dualPane && state.secondPane != null) {
+                                TextButton(onClick = vm::pasteIntoSecondPane) { Text("Other pane") }
+                            }
                             IconButton(onClick = vm::clearClipboard) {
                                 Icon(Icons.Filled.Close, contentDescription = "Clear clipboard")
                             }
@@ -262,8 +269,18 @@ fun FileBrowserScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!state.searchActive && !selectionMode) {
-                Breadcrumbs(path = state.path, onNavigate = vm::openPath)
+            if (!state.searchActive) {
+                TabStrip(
+                    tabs = state.tabs,
+                    activeTabIndex = state.activeTabIndex,
+                    onSelect = vm::setActiveTab,
+                    onAdd = vm::addTab,
+                    onClose = vm::closeTab
+                )
+                HorizontalDivider()
+            }
+            if (!state.searchActive && !selectionMode && !state.dualPane) {
+                Breadcrumbs(path = state.currentPath, onNavigate = vm::openPath)
                 HorizontalDivider()
             }
             when {
@@ -275,12 +292,13 @@ fun FileBrowserScreen(
                     },
                     onOpenFile = { item -> onOpenFile(item.file) }
                 )
-                state.loading && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                state.dualPane -> DualPaneContent(state = state, onOpenFile = onOpenFile, vm = vm)
+                state.currentLoading && state.currentItems.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                state.items.isEmpty() -> EmptyState()
+                state.currentItems.isEmpty() -> EmptyState()
                 state.viewMode == ViewMode.GRID -> FileGrid(
-                    items = state.items,
+                    items = state.currentItems,
                     selection = state.selection,
                     onOpen = { item ->
                         if (item.isDirectory) vm.openPath(item.path) else onOpenFile(item.file)
@@ -288,7 +306,7 @@ fun FileBrowserScreen(
                     onToggleSelect = vm::toggleSelection
                 )
                 else -> FileList(
-                    items = state.items,
+                    items = state.currentItems,
                     selection = state.selection,
                     selectionMode = selectionMode,
                     onOpen = { item ->
@@ -310,6 +328,11 @@ fun FileBrowserScreen(
                 text = { Text("Sort by…") },
                 leadingIcon = { Icon(Icons.Filled.Sort, contentDescription = null) },
                 onClick = { showOverflow = false; showSortSheet = true }
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (state.dualPane) "Single pane" else "Dual pane") },
+                leadingIcon = { Icon(Icons.Filled.GridView, contentDescription = null) },
+                onClick = { showOverflow = false; vm.toggleDualPane() }
             )
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (state.showHidden) "Hide hidden files" else "Show hidden files") },
@@ -860,5 +883,153 @@ private fun TransferProgress(job: TransferJob) {
             progress = { if (job.totalFiles == 0) 0f else job.completedFiles.toFloat() / job.totalFiles },
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+
+@Composable
+private fun TabStrip(
+    tabs: List<BrowserTab>,
+    activeTabIndex: Int,
+    onSelect: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onClose: (Int) -> Unit
+) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+        items(tabs.size) { index ->
+            val tab = tabs[index]
+            val title = File(tab.panes.firstOrNull()?.path ?: "").name.ifEmpty { "Storage" }
+            Surface(
+                onClick = { onSelect(index) },
+                shape = RoundedCornerShape(16.dp),
+                color = if (index == activeTabIndex) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (tabs.size > 1) {
+                        IconButton(onClick = { onClose(index) }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close tab", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        item {
+            IconButton(onClick = onAdd) {
+                Icon(Icons.Filled.Add, contentDescription = "New tab")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DualPaneContent(
+    state: BrowserUiState,
+    onOpenFile: (File) -> Unit,
+    vm: FileBrowserViewModel
+) {
+    Row(Modifier.fillMaxSize()) {
+        PaneColumn(
+            pane = state.activeTab?.panes?.getOrNull(0),
+            paneIndex = 0,
+            active = state.activePaneIndex == 0,
+            selection = state.selection,
+            selectionMode = state.selection.isNotEmpty(),
+            viewMode = state.viewMode,
+            onOpenFile = onOpenFile,
+            vm = vm,
+            modifier = Modifier.weight(1f)
+        )
+        VerticalDivider()
+        PaneColumn(
+            pane = state.activeTab?.panes?.getOrNull(1),
+            paneIndex = 1,
+            active = state.activePaneIndex == 1,
+            selection = state.selection,
+            selectionMode = state.selection.isNotEmpty(),
+            viewMode = state.viewMode,
+            onOpenFile = onOpenFile,
+            vm = vm,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun PaneColumn(
+    pane: PaneState?,
+    paneIndex: Int,
+    active: Boolean,
+    selection: Set<String>,
+    selectionMode: Boolean,
+    viewMode: ViewMode,
+    onOpenFile: (File) -> Unit,
+    vm: FileBrowserViewModel,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.setActivePane(paneIndex) }
+                .background(if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = File(pane?.path ?: "").name.ifEmpty { "Storage" },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (vm.canNavigateUpInPane(paneIndex)) {
+                IconButton(onClick = { vm.navigateUpInPane(paneIndex) }) {
+                    Icon(Icons.Filled.ArrowUpward, contentDescription = "Up one level", modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        HorizontalDivider()
+        when {
+            pane == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No pane", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            pane.loading && pane.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            pane.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState()
+            }
+            viewMode == ViewMode.GRID -> FileGrid(
+                items = pane.items,
+                selection = selection,
+                onOpen = { item ->
+                    if (item.isDirectory) vm.openPathInPane(paneIndex, item.path) else onOpenFile(item.file)
+                },
+                onToggleSelect = vm::toggleSelection
+            )
+            else -> FileList(
+                items = pane.items,
+                selection = selection,
+                selectionMode = selectionMode,
+                onOpen = { item ->
+                    if (item.isDirectory) vm.openPathInPane(paneIndex, item.path) else onOpenFile(item.file)
+                },
+                onToggleSelect = vm::toggleSelection,
+                onLongPress = { item ->
+                    vm.setActivePane(paneIndex)
+                    vm.toggleSelection(item.path)
+                }
+            )
+        }
     }
 }
