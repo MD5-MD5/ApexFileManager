@@ -11,6 +11,7 @@ import com.myapps.apexfiles.data.TransferJob
 import com.myapps.apexfiles.data.ViewMode
 import com.myapps.apexfiles.engine.FileOpsEngine
 import com.myapps.apexfiles.engine.TrashManager
+import com.myapps.apexfiles.engine.VaultCryptoEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -231,6 +232,18 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
                 FileOpsEngine.searchFiles(File(rootPath), query, maxResults = 200)
             }
             _uiState.update { it.copy(searchResults = results, searching = false) }
+        }
+    }
+
+    fun moveToVault(files: List<File>, password: String) {
+        val targets = files.filter { it.isFile }
+        if (targets.isEmpty() || password.isBlank()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                targets.forEach { VaultCryptoEngine.moveToVault(getApplication(), it, password) }
+            }
+            _uiState.update { it.copy(selection = emptySet(), message = "Moved ${targets.size} file(s) to vault") }
+            refresh()
         }
     }
 

@@ -34,9 +34,10 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Search
@@ -75,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,7 +97,7 @@ private enum class DialogMode { CREATE_FOLDER, CREATE_FILE, RENAME, DELETE, DETA
 fun FileBrowserScreen(
     path: String?,
     onOpenFile: (File) -> Unit,
-    onOpenHome: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     vm: FileBrowserViewModel = viewModel()
@@ -110,6 +112,8 @@ fun FileBrowserScreen(
     var dialogInput by remember { mutableStateOf("") }
     var showSortSheet by remember { mutableStateOf(false) }
     var showOverflow by remember { mutableStateOf(false) }
+    var showVaultDialog by remember { mutableStateOf(false) }
+    var vaultPassword by remember { mutableStateOf("") }
 
     LaunchedEffect(path) {
         if (!path.isNullOrEmpty() && path != state.path) vm.openPath(path)
@@ -188,8 +192,8 @@ fun FileBrowserScreen(
                                 Icon(Icons.Filled.ArrowUpward, contentDescription = "Up one level")
                             }
                         } else {
-                            IconButton(onClick = onOpenHome) {
-                                Icon(Icons.Filled.Home, contentDescription = "Home")
+                            IconButton(onClick = onOpenDrawer) {
+                                Icon(Icons.Filled.Menu, contentDescription = "Open menu")
                             }
                         }
                     },
@@ -364,10 +368,53 @@ fun FileBrowserScreen(
                 )
             }
             androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Move to vault") },
+                leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                onClick = {
+                    showOverflow = false
+                    vaultPassword = ""
+                    showVaultDialog = true
+                }
+            )
+            androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Select all") },
                 onClick = { showOverflow = false; vm.selectAll() }
             )
         }
+    }
+
+    if (showVaultDialog) {
+        AlertDialog(
+            onDismissRequest = { showVaultDialog = false },
+            title = { Text("Move to vault") },
+            text = {
+                Column {
+                    Text("Selected files will be encrypted with AES-256 and removed from their current location.")
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = vaultPassword,
+                        onValueChange = { vaultPassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.moveToVault(vm.selectedFiles(), vaultPassword)
+                        showVaultDialog = false
+                        vaultPassword = ""
+                    },
+                    enabled = vaultPassword.isNotBlank()
+                ) { Text("Encrypt & move") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVaultDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showSortSheet) {
