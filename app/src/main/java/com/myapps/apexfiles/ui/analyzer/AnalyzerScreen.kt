@@ -65,6 +65,8 @@ fun AnalyzerScreen(
         }
     }
 
+    val overview = state.overview
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -91,7 +93,7 @@ fun AnalyzerScreen(
                     Text("Scanning storage… this can take a minute", style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            !state.scanned || state.overview == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            overview == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
                     Text(
                         "Analyze your storage to find large files, junk, old files and empty folders.",
@@ -102,7 +104,7 @@ fun AnalyzerScreen(
                     Button(onClick = vm::scan) { Text("Scan storage") }
                 }
             }
-            else -> AnalyzerContent(state.overview, onOpenFolder, vm)
+            else -> AnalyzerContent(overview, onOpenFolder, vm)
         }
     }
 }

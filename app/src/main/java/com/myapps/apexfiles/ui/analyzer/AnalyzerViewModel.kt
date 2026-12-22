@@ -54,10 +54,11 @@ class AnalyzerViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteFolder(folder: File) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { TrashManager.moveToTrash(folder) }
-            if (ok) {
+            val overview = _uiState.value.overview
+            if (ok && overview != null) {
                 _uiState.value = _uiState.value.copy(
-                    overview = _uiState.value.overview?.copy(
-                        emptyFolders = _uiState.value.overview.emptyFolders.filter { it.absolutePath != folder.absolutePath }
+                    overview = overview.copy(
+                        emptyFolders = overview.emptyFolders.filter { it.absolutePath != folder.absolutePath }
                     )
                 )
             }
