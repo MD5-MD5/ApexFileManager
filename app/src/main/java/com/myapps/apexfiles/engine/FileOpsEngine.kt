@@ -351,7 +351,7 @@ object FileOpsEngine {
 
     fun joinParts(firstPart: File): File? {
         val parent = firstPart.parentFile ?: return null
-        val base = firstPart.name.replace(Regex("\.part\d+$"), "")
+        val base = firstPart.name.replace(Regex("""\.part\d+$"""), "")
         val parts = parent.listFiles()
             ?.filter { it.name.startsWith("$base.part") }
             ?.sortedBy { it.name }
