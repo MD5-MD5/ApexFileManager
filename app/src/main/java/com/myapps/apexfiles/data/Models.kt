@@ -27,9 +27,10 @@ data class FileItem(
     val isDirectory: Boolean = file.isDirectory,
     val size: Long = if (file.isDirectory) 0L else file.length(),
     val lastModified: Long = file.lastModified(),
-    val extension: String = if (file.isDirectory) "" else file.extension.lowercase(),
-    val childCount: Int = if (file.isDirectory) (file.list()?.size ?: 0) else 0
-)
+    val extension: String = if (isDirectory) "" else file.extension.lowercase()
+) {
+    val childCount: Int by lazy { if (isDirectory) (file.list()?.size ?: 0) else 0 }
+}
 
 data class TabState(
     val id: String,

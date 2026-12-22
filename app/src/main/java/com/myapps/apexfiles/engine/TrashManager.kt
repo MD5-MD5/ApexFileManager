@@ -93,7 +93,10 @@ object TrashManager {
     }
 
     fun emptyTrash() {
-        trashDir.listFiles()?.forEach { it.deleteRecursively() }
+        trashDir.listFiles()?.forEach { f ->
+            if (f.name != "index.json") f.deleteRecursively()
+        }
+        saveEntries(emptyList())
     }
 
     fun purgeExpired(days: Long = 30L) {
