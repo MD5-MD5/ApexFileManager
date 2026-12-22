@@ -49,6 +49,7 @@ object FileVisuals {
     private val textExts = setOf("txt", "md", "csv", "log", "rtf")
 
     fun isImage(ext: String) = ext in imageExts
+    fun isArchive(ext: String) = ext in archiveExts || ext == "apk" || ext == "apks" || ext == "xapk"
     fun isText(ext: String) = ext in textExts + codeExts
 
     fun iconFor(ext: String, isDirectory: Boolean): ImageVector = when {

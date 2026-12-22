@@ -31,7 +31,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
@@ -60,6 +62,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -114,6 +117,12 @@ fun FileBrowserScreen(
     var showOverflow by remember { mutableStateOf(false) }
     var showVaultDialog by remember { mutableStateOf(false) }
     var vaultPassword by remember { mutableStateOf("") }
+    var showBatchRename by remember { mutableStateOf(false) }
+    var renameFind by remember { mutableStateOf("") }
+    var renameReplace by remember { mutableStateOf("") }
+    var renameNumbering by remember { mutableStateOf(false) }
+    var showCompress by remember { mutableStateOf(false) }
+    var compressName by remember { mutableStateOf("archive.zip") }
 
     LaunchedEffect(path) {
         if (!path.isNullOrEmpty() && path != state.path) vm.openPath(path)
@@ -368,6 +377,26 @@ fun FileBrowserScreen(
                 )
             }
             androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Batch rename…") },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    showOverflow = false
+                    renameFind = ""
+                    renameReplace = ""
+                    renameNumbering = false
+                    showBatchRename = true
+                }
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Compress to ZIP…") },
+                leadingIcon = { Icon(Icons.Filled.Archive, contentDescription = null) },
+                onClick = {
+                    showOverflow = false
+                    compressName = "archive.zip"
+                    showCompress = true
+                }
+            )
+            androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Move to vault") },
                 leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                 onClick = {
@@ -381,6 +410,71 @@ fun FileBrowserScreen(
                 onClick = { showOverflow = false; vm.selectAll() }
             )
         }
+    }
+
+    if (showBatchRename) {
+        AlertDialog(
+            onDismissRequest = { showBatchRename = false },
+            title = { Text("Batch rename (${state.selection.size} items)") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = renameFind,
+                        onValueChange = { renameFind = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Find") },
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = renameReplace,
+                        onValueChange = { renameReplace = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Replace with") },
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Add numbering", modifier = Modifier.weight(1f))
+                        Switch(checked = renameNumbering, onCheckedChange = { renameNumbering = it })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.batchRename(vm.selectedFiles(), renameFind, renameReplace, renameNumbering)
+                    showBatchRename = false
+                }) { Text("Rename") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchRename = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showCompress) {
+        AlertDialog(
+            onDismissRequest = { showCompress = false },
+            title = { Text("Compress to ZIP (${state.selection.size} items)") },
+            text = {
+                OutlinedTextField(
+                    value = compressName,
+                    onValueChange = { compressName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ZIP file name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.compressSelected(compressName)
+                    showCompress = false
+                }) { Text("Compress") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCompress = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showVaultDialog) {

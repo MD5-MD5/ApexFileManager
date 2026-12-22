@@ -9,6 +9,7 @@ import com.myapps.apexfiles.data.PrefsStore
 import com.myapps.apexfiles.data.SortField
 import com.myapps.apexfiles.data.TransferJob
 import com.myapps.apexfiles.data.ViewMode
+import com.myapps.apexfiles.engine.ArchiveEngine
 import com.myapps.apexfiles.engine.FileOpsEngine
 import com.myapps.apexfiles.engine.TrashManager
 import com.myapps.apexfiles.engine.VaultCryptoEngine
@@ -232,6 +233,34 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
                 FileOpsEngine.searchFiles(File(rootPath), query, maxResults = 200)
             }
             _uiState.update { it.copy(searchResults = results, searching = false) }
+        }
+    }
+
+    fun batchRename(files: List<File>, find: String, replace: String, addNumbering: Boolean) {
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) {
+                val pairs = FileOpsEngine.batchRenamePreview(files, "", "", find, replace, false, addNumbering, 0)
+                FileOpsEngine.executeBatchRename(pairs)
+            }
+            _uiState.update { it.copy(selection = emptySet(), message = "Renamed $count item(s)") }
+            refresh()
+        }
+    }
+
+    fun compressSelected(name: String) {
+        val files = selectedFiles()
+        if (files.isEmpty() || name.isBlank()) return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = FileOpsEngine.uniqueTarget(currentDir, name)
+                    ArchiveEngine.createZip(files, out)
+                    "Created ${out.name}"
+                }.getOrElse { "Compression failed: ${it.message}" }
+            }
+            _uiState.update { it.copy(selection = emptySet(), message = result) }
+            refresh()
         }
     }
 

@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.myapps.apexfiles.data.AppSettings
 import com.myapps.apexfiles.ui.analyzer.AnalyzerScreen
+import com.myapps.apexfiles.ui.archive.ArchiveBrowserScreen
 import com.myapps.apexfiles.ui.apps.AppManagerScreen
 import com.myapps.apexfiles.ui.browser.FileBrowserScreen
 import com.myapps.apexfiles.ui.components.AppDrawerContent
@@ -65,10 +66,13 @@ fun ApexApp(
     }
 
     fun openFile(file: File) {
+        val ext = file.extension.lowercase()
         when {
-            FileVisuals.isImage(file.extension.lowercase()) ->
+            FileVisuals.isArchive(ext) ->
+                nav.navigate("archive/${Uri.encode(file.absolutePath)}")
+            FileVisuals.isImage(ext) ->
                 nav.navigate("viewer/image/${Uri.encode(file.absolutePath)}")
-            FileVisuals.isText(file.extension.lowercase()) ->
+            FileVisuals.isText(ext) ->
                 nav.navigate("viewer/text/${Uri.encode(file.absolutePath)}")
             else -> FileIntents.openWithSystem(context, file)
         }
@@ -126,6 +130,12 @@ fun ApexApp(
             }
             composable("vault") {
                 VaultScreen(onBack = { nav.popBackStack() })
+            }
+            composable("archive/{path}") { entry ->
+                ArchiveBrowserScreen(
+                    path = entry.arguments?.getString("path") ?: "",
+                    onBack = { nav.popBackStack() }
+                )
             }
             composable("viewer/image/{path}") { entry ->
                 ImageViewerScreen(
