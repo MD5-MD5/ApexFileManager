@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -94,13 +95,15 @@ fun ImageViewerScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
+            val zoomedWidth = with(LocalDensity.current) { (constraints.maxWidth.toPx() * scale).toDp() }
+            val zoomedHeight = with(LocalDensity.current) { (constraints.maxHeight.toPx() * scale).toDp() }
             AsyncImage(
                 model = file,
                 contentDescription = file.name,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .requiredWidth(constraints.maxWidth * scale)
-                    .requiredHeight(constraints.maxHeight * scale)
+                    .requiredWidth(zoomedWidth)
+                    .requiredHeight(zoomedHeight)
                     .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
             )
         }
